@@ -40,10 +40,22 @@ async function start() {
   let ownRef = null;
   let user = null;
 
+  let viewRef = null; // ladu, mida praegu vaadatakse (oma või jagatud)
+
   const stopWatching = () => {
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     window.cloudSave = null;
+  };
+
+  // Pildid (pildid.js): iga pilt on oma dokument ladu/{uid}/pildid/{id}, et lao dokument ei läheks liiga suureks
+  const cloudImages = {
+    get: async (id) => {
+      const s = await fs.getDoc(fs.doc(viewRef, 'pildid', id));
+      return s.exists() ? s.data().data : null;
+    },
+    put: (id, data) => fs.setDoc(fs.doc(ownRef, 'pildid', id), { data }),
+    del: (id) => fs.deleteDoc(fs.doc(ownRef, 'pildid', id)),
   };
 
   // Andmed on üks JSON tekst, nii ei sega Firestore'i piirangud (nt undefined väärtused)
@@ -56,6 +68,9 @@ async function start() {
 
   function watch(ref, readOnly) {
     stopWatching();
+    viewRef = ref;
+    window.cloudImages = cloudImages;
+    window.images?.cloudReady();
     window.appState.setReadOnly(readOnly);
     if (!readOnly) window.cloudSave = write;
     unsubscribe = fs.onSnapshot(ref, { includeMetadataChanges: true }, (s) => {
@@ -80,6 +95,7 @@ async function start() {
 
   auth.onAuthStateChanged(authApi, async (u) => {
     stopWatching();
+    window.cloudImages = null;
     if (unsubMail) unsubMail();
     unsubMail = null;
     window.appState.setMailbox([], null);

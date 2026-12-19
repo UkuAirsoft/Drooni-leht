@@ -101,12 +101,24 @@ function installedCount(partId) {
 }
 
 /* ---------- Vahelehed ---------- */
+// Avatud leht on aadressis (#ladu jne), nii et brauseri tagasi-nupp viib eelmisele lehele
+function showTab(id) {
+  if (!document.querySelector(`.panel#${CSS.escape(id || '-')}`)) id = 'avaleht';
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === id));
+}
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === btn.dataset.tab));
+    if (location.hash.slice(1) === btn.dataset.tab) showTab(btn.dataset.tab);
+    else location.hash = btn.dataset.tab;
   });
 });
+window.addEventListener('hashchange', () => {
+  showTab(location.hash.slice(1));
+  window.scrollTo(0, 0);
+});
+showTab(location.hash.slice(1));
+window.addEventListener('load', () => window.scrollTo(0, 0)); // brauser kerib muidu #ladu ankruni ja päis jääb peitu
 
 /* ---------- Ladu ---------- */
 $('part-form').addEventListener('submit', (e) => {
@@ -277,13 +289,49 @@ $('part-filter').addEventListener('change', renderParts);
 $('show-hidden').addEventListener('change', renderParts);
 
 /* ---------- Droonid ---------- */
+// Valitud droon on ainult selle seadme eelistus, laos seda ei hoita
+const DRONE_PICK_KEY = 'kodu-ladu-valitud-droon';
+let pickedDrone = (() => { try { return localStorage.getItem(DRONE_PICK_KEY); } catch { return null; } })();
+let addingDrone = false; // "+ Uus droon" on lahti
+
+// Kui valitud drooni pole (kustutatud või teise inimese ladu), näidatakse esimest
+const currentDrone = () => droneById(pickedDrone) || state.drones[0];
+
+function pickDrone(id) {
+  pickedDrone = id;
+  addingDrone = false;
+  try { localStorage.setItem(DRONE_PICK_KEY, id); } catch { /* pole hullu */ }
+}
+
+$('drone-picker').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-pick]');
+  if (!btn) return;
+  if (btn.dataset.pick === 'new') {
+    addingDrone = true;
+    renderDrones();
+    $('drone-name').focus();
+    return;
+  }
+  pickDrone(btn.dataset.pick);
+  renderDrones();
+});
+
+$('drone-cancel').addEventListener('click', () => {
+  addingDrone = false;
+  $('drone-form').reset();
+  renderDrones();
+});
+
 $('drone-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('drone-name').value.trim();
   if (!name) return;
-  state.drones.push({ id: uid(), name, note: $('drone-note').value.trim(), created: new Date().toISOString(), parts: {} });
+  const drone = { id: uid(), name, note: $('drone-note').value.trim(), created: new Date().toISOString(), parts: {} };
+  state.drones.push(drone);
   $('drone-form').reset();
+  pickDrone(drone.id);
   save();
+  $('drone-picker').scrollLeft = $('drone-picker').scrollWidth; // uus droon on rea lõpus
 });
 
 function installPart(droneId, partId, qty) {
@@ -334,14 +382,59 @@ function deleteDrone(id) {
       addLog('Tagastatud lattu', partId, qty, id);
     }
   }
+  // Vali kustutatu asemel kõrvalolev droon
+  const i = state.drones.indexOf(drone);
   state.drones = state.drones.filter((d) => d.id !== id);
+  const next = state.drones[Math.min(i, state.drones.length - 1)];
+  if (next) pickDrone(next.id);
+  images.remove(drone.image);
   save();
+}
+
+// Uus pilt asendab vana; pilt ise on pildid.js-is, droonil on ainult selle id
+async function setDronePhoto(droneId, file) {
+  let id;
+  try {
+    id = await images.add(file);
+  } catch (err) {
+    alert(`Pilti ei saanud lisada: ${err.message || err}`);
+    return;
+  }
+  const drone = droneById(droneId);
+  if (!drone) { images.remove(id); return; } // droon kustutati vahepeal
+  const old = drone.image;
+  drone.image = id;
+  save();
+  if (old) images.remove(old);
+}
+
+function removeDronePhoto(droneId) {
+  const drone = droneById(droneId);
+  if (!drone?.image || !confirm(`Eemaldada drooni "${drone.name}" pilt?`)) return;
+  const old = drone.image;
+  delete drone.image;
+  save();
+  images.remove(old);
 }
 
 $('drone-list').addEventListener('submit', (e) => {
   e.preventDefault();
   const form = e.target;
   installPart(form.dataset.drone, form.part.value, parseFloat(form.qty.value) || 0);
+});
+
+$('drone-list').addEventListener('change', (e) => {
+  const input = e.target.closest('input[data-photo]');
+  if (!input?.files[0]) return;
+  setDronePhoto(input.closest('[data-drone]').dataset.drone, input.files[0]);
+  input.value = '';
+});
+
+// Pildinupp on silt, mitte päris nupp – ava failivalik ka klaviatuurilt
+$('drone-list').addEventListener('keydown', (e) => {
+  if (readOnly || (e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('[data-photo-btn]')) return;
+  e.preventDefault();
+  e.target.querySelector('input').click();
 });
 
 $('drone-list').addEventListener('click', (e) => {
@@ -352,6 +445,7 @@ $('drone-list').addEventListener('click', (e) => {
   if (btn.dataset.act === 'return') removePart(droneId, partId, true);
   if (btn.dataset.act === 'scrap') removePart(droneId, partId, false);
   if (btn.dataset.act === 'del-drone') deleteDrone(droneId);
+  if (btn.dataset.act === 'del-photo') removeDronePhoto(droneId);
 });
 
 /* ---------- Tellimused ---------- */
@@ -851,6 +945,17 @@ function slotKeys(pr) {
 }
 const slotName = (key) => (key === 'ext' ? 'Väline rull' : key);
 
+/* Valitud printer on ainult selle seadme eelistus, laoandmetesse see ei lähe */
+const PICKED_PRINTER_KEY = 'kodu-ladu-valitud-printer';
+let pickedPrinter = (() => {
+  try { return localStorage.getItem(PICKED_PRINTER_KEY); } catch { return null; }
+})();
+function pickPrinter(id) {
+  pickedPrinter = id;
+  try { localStorage.setItem(PICKED_PRINTER_KEY, id); } catch { /* pole hullu */ }
+}
+const shownPrinter = () => printerById(pickedPrinter) || state.printers[0];
+
 // Printer
 $('printer-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -870,8 +975,17 @@ $('printer-form').addEventListener('submit', (e) => {
     for (const key of Object.keys(pr.slots)) {
       if (!keep.includes(key)) unloadSpool(pr, key);
     }
+    // ka nende AMS-ide pildid kustutatakse
+    for (const u of Object.keys(pr.amsImages || {})) {
+      if (Number(u) >= pr.ams) {
+        images.remove(pr.amsImages[u]);
+        delete pr.amsImages[u];
+      }
+    }
   } else {
-    state.printers.push({ id: uid(), ...fields, slots: {} });
+    const id = uid();
+    state.printers.push({ id, ...fields, slots: {} });
+    pickPrinter(id);
   }
   resetPrinterForm();
   $('printer-form-card').open = false;
@@ -911,9 +1025,61 @@ function deletePrinter(id) {
   const loaded = Object.keys(pr.slots).length;
   if (!confirm(`Kustutada printer "${pr.name}"?${loaded ? ' Rullid pesadest tagastatakse lattu.' : ''}`)) return;
   for (const key of Object.keys(pr.slots)) unloadSpool(pr, key);
+  for (const img of [pr.image, ...Object.values(pr.amsImages || {})]) if (img) images.remove(img);
   state.printers = state.printers.filter((p) => p.id !== id);
   save();
 }
+
+/* Printeri pilt (ams puudub) või AMS-i pilt (ams = AMS-i järjekorranumber 0–3) */
+const printerImage = (pr, ams) => (ams == null ? pr.image : pr.amsImages?.[ams]);
+
+async function setPrinterImage(pr, ams, file) {
+  if (!file) return;
+  let id;
+  try {
+    id = await images.add(file);
+  } catch (err) {
+    alert('Pilti ei saanud lisada: ' + err.message);
+    return;
+  }
+  const p = printerById(pr.id); // vahepeal võis pilvest tulla uus seis
+  if (!p) {
+    images.remove(id);
+    return;
+  }
+  const old = printerImage(p, ams);
+  if (ams == null) p.image = id;
+  else (p.amsImages ||= {})[ams] = id;
+  if (old) images.remove(old);
+  save();
+}
+
+function removePrinterImage(pr, ams) {
+  const old = printerImage(pr, ams);
+  if (!old || !confirm('Eemaldada pilt?')) return;
+  if (ams == null) delete pr.image;
+  else delete pr.amsImages[ams];
+  images.remove(old);
+  save();
+}
+
+function openNewPrinter() {
+  resetPrinterForm();
+  $('printer-form-card').open = true;
+  $('printer-form-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $('printer-name').focus({ preventScroll: true });
+}
+
+$('printer-pick').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-pick]');
+  if (!btn) return;
+  if (btn.dataset.pick === 'new') {
+    openNewPrinter();
+    return;
+  }
+  pickPrinter(btn.dataset.pick);
+  renderPrinters();
+});
 
 // Rull laost pessa ja tagasi
 function loadSpool(pr, key, filId) {
@@ -961,6 +1127,7 @@ $('printer-list').addEventListener('click', (e) => {
   const key = btn.closest('[data-slot]')?.dataset.slot;
   if (btn.dataset.act === 'edit-printer') editPrinter(pr.id);
   if (btn.dataset.act === 'del-printer') deletePrinter(pr.id);
+  if (btn.dataset.act === 'del-img') removePrinterImage(pr, btn.dataset.ams);
   if (btn.dataset.act === 'unload') {
     unloadSpool(pr, key);
     save();
@@ -971,6 +1138,11 @@ $('printer-list').addEventListener('click', (e) => {
 $('printer-list').addEventListener('change', (e) => {
   const pr = printerById(e.target.closest('[data-printer]')?.dataset.printer);
   const key = e.target.closest('[data-slot]')?.dataset.slot;
+  if (pr && e.target.classList.contains('img-file')) {
+    setPrinterImage(pr, e.target.dataset.ams, e.target.files[0]);
+    e.target.value = '';
+    return;
+  }
   if (!pr || !key) return;
   if (e.target.classList.contains('slot-load') && e.target.value) {
     loadSpool(pr, key, e.target.value);
@@ -1293,6 +1465,62 @@ function render() {
   renderPrinters();
   renderCoins();
   renderLog();
+  renderHome();
+}
+
+/* ---------- Avaleht ---------- */
+function renderHome() {
+  const plural = (n, one, many) => `${qtyFmt.format(n)} ${n === 1 ? one : many}`;
+
+  // Suur pilt: valitud drooni foto, kui sellel on pilt, muidu vaikimisi droon
+  const heroDrone = [currentDrone(), ...state.drones].find((d) => d && d.image);
+  const heroImg = document.querySelector('.hero-img');
+  if (heroDrone) heroImg.dataset.img = heroDrone.image;
+  else if (heroImg.dataset.img) {
+    delete heroImg.dataset.img;
+    delete heroImg.dataset.imgShown;
+    heroImg.src = 'img/droon.jpg';
+  }
+
+  const installed = state.drones.reduce((sum, d) => sum + Object.values(d.parts).reduce((a, q) => a + q, 0), 0);
+  $('home-drones-sub').textContent = state.drones.length
+    ? `${plural(state.drones.length, 'droon', 'drooni')}, neis ${plural(installed, 'detail', 'detaili')}`
+    : 'Lisa oma esimene droon';
+
+  const parts = state.parts.filter((p) => !isSeparate(p) && !(p.warn === false && p.qty <= 0));
+  const low = parts.filter((p) => p.warn !== false && p.qty <= LOW_STOCK).sort((a, b) => a.qty - b.qty);
+  $('home-parts-count').textContent = plural(parts.length, 'detail', 'detaili');
+  $('home-parts').innerHTML = low.length
+    ? `<p class="tile-note">Lõppemas</p><ul class="tile-list">${low.slice(0, 3).map((p) => `<li><span>${esc(p.name)}</span><b>${fmtQty(p.qty, unitOf(p))}</b></li>`).join('')}</ul>`
+      + (low.length > 3 ? `<p class="tile-note">ja veel ${low.length - 3}</p>` : '')
+    : `<p class="tile-big">${parts.length ? 'Kõike on piisavalt' : 'Ladu on tühi'}</p>`;
+
+  const ordered = state.orders.filter((o) => o.status !== 'planned');
+  const planned = state.orders.filter((o) => o.status === 'planned');
+  const sum = (list) => list.reduce((s, o) => s + (o.price || 0) * o.qty, 0);
+  $('home-orders-count').textContent = `${ordered.length} teel, ${planned.length} plaanis`;
+  $('home-orders').innerHTML = ordered.length
+    ? `<ul class="tile-list">${ordered.slice(0, 3).map((o) => `<li><span>${esc(o.name)}</span><b>${o.track ? MAIL_STATUS[o.track.status] : ''}</b></li>`).join('')}</ul>`
+      + `<p class="tile-note">Teel kokku ${money(sum(ordered))}</p>`
+    : `<p class="tile-big">${planned.length ? `Ostunimekirjas ${money(sum(planned))}` : 'Midagi pole teel'}</p>`;
+
+  const rolls = state.filaments.reduce((s, f) => s + f.count, 0);
+  const loaded = state.printers.flatMap((pr) => Object.values(pr.slots || {}).filter(Boolean));
+  const colors = [...loaded, ...state.filaments.filter((f) => f.count > 0)];
+  $('home-printer-count').textContent = `${plural(rolls, 'rull', 'rulli')} laos, ${loaded.length} masinas`;
+  $('home-printer').innerHTML = colors.length
+    ? `<div class="spools">${colors.slice(0, 14).map((f) => `<span class="spool" style="--c:${safeHex(f.hex)}" title="${esc(filLabel(f))}"></span>`).join('')}</div>`
+    : `<p class="tile-big">${state.printers.length ? 'Filamenti pole' : 'Lisa printer'}</p>`;
+
+  const have = COIN_CATALOG.filter((c) => state.coins[c.id]).length;
+  const pct = COIN_CATALOG.length ? Math.round((have / COIN_CATALOG.length) * 100) : 0;
+  $('home-coins-count').textContent = `${have} / ${COIN_CATALOG.length} kogus`;
+  $('home-coins').innerHTML = `<p class="tile-big">${pct}%</p><div class="bar"><span style="width:${pct}%"></span></div>`;
+
+  const fmt = new Intl.DateTimeFormat('et-EE', { day: 'numeric', month: 'short' });
+  $('home-log').innerHTML = state.log.length
+    ? state.log.slice(0, 3).map((l) => `<span><b>${esc(l.type)}</b> ${esc(l.partName)} <i>${fmt.format(new Date(l.date))}</i></span>`).join('')
+    : '<span>Tegevusi pole veel</span>';
 }
 
 function renderCategories() {
@@ -1379,23 +1607,71 @@ function renderParts() {
   }
 }
 
+const DRONE_MARK = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23"/><circle cx="7" cy="7" r="5"/><circle cx="25" cy="7" r="5"/><circle cx="7" cy="25" r="5"/><circle cx="25" cy="25" r="5"/></svg>';
+
+// Drooni detailid, nende arv ja hind (meetrites detail loeb ühe tükina)
+function droneTotals(d) {
+  const entries = Object.entries(d.parts).map(([pid, qty]) => [partById(pid), qty, pid]).filter(([p]) => p);
+  const total = entries.reduce((s, [p, q]) => s + (unitOf(p) === 'tk' ? q : 1), 0);
+  const cost = entries.reduce((s, [p, q]) => s + (p.price || 0) * q, 0);
+  return { entries, total, cost };
+}
+
 function renderDrones() {
   const available = state.parts.filter((p) => p.qty > 0 && !isSeparate(p)).sort((a, b) => a.name.localeCompare(b.name));
   const options = available.map((p) => `<option value="${p.id}">${esc(p.name)} (laos ${fmtQty(p.qty, unitOf(p))})</option>`).join('');
+  const adding = !state.drones.length || (addingDrone && !readOnly);
+  const shown = adding ? null : currentDrone();
 
-  $('drone-list').innerHTML = state.drones.map((d) => {
-    const entries = Object.entries(d.parts).map(([pid, qty]) => [partById(pid), qty, pid]).filter(([p]) => p);
-    const total = entries.reduce((s, [p, q]) => s + (unitOf(p) === 'tk' ? q : 1), 0);
-    const cost = entries.reduce((s, [p, q]) => s + (p.price || 0) * q, 0);
+  // Valik: iga droon pildi ja nimega, lõpus "+ Uus droon"
+  $('drone-picker').hidden = !state.drones.length;
+  $('drone-picker').innerHTML = state.drones.map((d) => `
+    <button type="button" class="drone-choice" data-pick="${d.id}" aria-pressed="${d === shown}">
+      <span class="drone-thumb">${d.image ? `<img data-img="${d.image}" alt="">` : DRONE_MARK}</span>
+      <span class="drone-choice-name">${esc(d.name)}</span>
+      <span class="drone-choice-sub">${droneTotals(d).total} detaili</span>
+    </button>`).join('') + `
+    <button type="button" class="drone-choice drone-choice-new" data-pick="new" aria-pressed="${adding}">
+      <span class="drone-thumb"><span class="drone-plus" aria-hidden="true"></span></span>
+      <span class="drone-choice-name">Uus droon</span>
+    </button>`;
+  $('drone-form').hidden = !adding;
+  $('drone-cancel').hidden = !state.drones.length;
+  $('drone-empty').hidden = state.drones.length > 0;
+
+  // Ainult valitud drooni vaade
+  $('drone-list').innerHTML = [shown].filter(Boolean).map((d) => {
+    const { entries, total, cost } = droneTotals(d);
+    const created = d.created ? new Intl.DateTimeFormat('et-EE', { dateStyle: 'medium' }).format(new Date(d.created)) : '';
+    const photoInput = '<input type="file" accept="image/*" data-photo hidden>';
     return `
-    <div class="card" data-drone="${d.id}">
-      <div class="drone-head">
-        <div>
+    <div class="drone-view" data-drone="${d.id}">
+      <div class="drone-top">
+        ${d.image ? `<div class="drone-photo"><img data-img="${d.image}" alt=""></div>` : `
+        <label class="drone-photo drone-photo-empty" tabindex="0" data-photo-btn>
+          ${DRONE_MARK}
+          <span>Pilti pole veel</span>
+          <span class="drone-photo-add">Lisa pilt</span>
+          ${photoInput}
+        </label>`}
+        <div class="card drone-info">
           <h2>${esc(d.name)}</h2>
-          <div class="muted">${esc(d.note)}${d.note ? ' · ' : ''}${total} detaili${cost ? ' · ' + money(cost) : ''}</div>
+          ${d.note ? `<p class="drone-note">${esc(d.note)}</p>` : ''}
+          <dl class="drone-facts">
+            <div><dt>Detaile</dt><dd>${qtyFmt.format(total)}</dd></div>
+            ${cost ? `<div><dt>Detailide hind</dt><dd>${money(cost)}</dd></div>` : ''}
+            ${created ? `<div><dt>Lisatud</dt><dd>${created}</dd></div>` : ''}
+          </dl>
+          <div class="drone-tools">
+            ${d.image ? `
+            <label class="button drone-photo-btn" tabindex="0" data-photo-btn>Vaheta pilti${photoInput}</label>
+            <button class="small" data-act="del-photo">Eemalda pilt</button>` : ''}
+            <button class="small danger" data-act="del-drone">Kustuta droon</button>
+          </div>
         </div>
-        <button class="small danger" data-act="del-drone">Kustuta droon</button>
       </div>
+      <div class="card">
+      <h3 class="drone-parts-title">Paigaldatud detailid</h3>
       ${entries.length ? `
       <table>
         <thead><tr><th>Detail</th><th>Kategooria</th><th class="num">Kogus</th><th class="num">Hind</th><th></th></tr></thead>
@@ -1420,9 +1696,9 @@ function renderDrones() {
         <input name="qty" type="number" min="0" step="any" value="1" required title="Kogus (tk või m)">
         <button type="submit" class="primary" ${available.length ? '' : 'disabled'}>Paigalda</button>
       </form>
+      </div>
     </div>`;
   }).join('');
-  $('drone-empty').hidden = state.drones.length > 0;
 }
 
 function renderBuild() {
@@ -1491,29 +1767,77 @@ function renderPrinters() {
       </div>`;
   };
 
-  $('printer-list').innerHTML = state.printers.map((pr) => {
+  // Pildi asemel, kui seda pole: printeri piirjoon
+  const icon = '<svg class="printer-icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="5" width="34" height="38" rx="4"/><path d="M7 14h34M20 14v6h8v-6M24 20v4M15 35h18"/></svg>';
+  const thumb = (img) => (img ? `<img data-img="${esc(img)}" alt="">` : icon);
+  // Pildi lisamine/vahetamine ja eemaldamine (ams puudub = printeri enda pilt)
+  const photoActions = (img, ams) => {
+    const a = ams == null ? '' : ` data-ams="${ams}"`;
+    return `
+      <div class="photo-actions">
+        <label class="button small"><input type="file" accept="image/*" hidden class="img-file"${a}>${img ? 'Vaheta pilti' : 'Lisa pilt'}</label>
+        ${img ? `<button type="button" class="small danger" data-act="del-img"${a}>Eemalda pilt</button>` : ''}
+      </div>`;
+  };
+
+  // Printeri valik ülal: pilt, nimi ja mudel
+  const pr = shownPrinter();
+  $('printer-pick').innerHTML = state.printers.map((p) => `
+    <button type="button" class="printer-choice${p === pr ? ' active' : ''}" data-pick="${esc(p.id)}" aria-pressed="${p === pr}">
+      <span class="printer-thumb">${thumb(p.image)}</span>
+      <span class="printer-choice-text"><strong>${esc(p.name)}</strong><span class="muted">${esc(p.model)}</span></span>
+    </button>`).join('') + `
+    <button type="button" class="printer-choice printer-new" data-pick="new">
+      <span class="printer-thumb">+</span>
+      <span class="printer-choice-text"><strong>Uus printer</strong></span>
+    </button>`;
+
+  // All ainult valitud printer: suur pilt, andmed ja AMS-id
+  if (!pr) {
+    $('printer-list').innerHTML = '';
+  } else {
     const units = [];
     for (let u = 0; u < pr.ams; u++) {
       const keys = [1, 2, 3, 4].map((k) => SLOT_LETTERS[u] + k);
-      units.push(`<div class="ams"><h3>AMS ${u + 1}</h3><div class="slots">${keys.map((k) => slotHtml(pr, k)).join('')}</div></div>`);
+      const img = printerImage(pr, u);
+      const full = keys.filter((k) => pr.slots[k]).length;
+      units.push(`
+      <div class="ams">
+        <div class="ams-head">
+          <span class="ams-thumb">${thumb(img)}</span>
+          <div class="ams-title"><h3>AMS ${u + 1}</h3><span class="muted">${full}/4 pesa täis</span></div>
+          ${photoActions(img, u)}
+        </div>
+        <div class="slots">${keys.map((k) => slotHtml(pr, k)).join('')}</div>
+      </div>`);
     }
     units.push(`<div class="ams ams-ext"><h3>Väline rull</h3><div class="slots">${slotHtml(pr, 'ext')}</div></div>`);
-    const info = [pr.model, pr.nozzle ? `düüs ${pr.nozzle} mm` : '', pr.note].filter(Boolean).map(esc).join(' · ');
-    return `
-    <div class="card" data-printer="${pr.id}">
-      <div class="drone-head">
-        <div>
-          <h2>${esc(pr.name)}</h2>
-          <div class="muted">${info}</div>
+    const facts = [
+      ['Düüs', pr.nozzle ? `${pr.nozzle} mm` : ''],
+      ['AMS-e', String(pr.ams)],
+      ['Rulle masinas', String(Object.keys(pr.slots).length)],
+      ['Märkus', pr.note],
+    ].filter(([, v]) => v);
+    $('printer-list').innerHTML = `
+    <div class="card printer-detail" data-printer="${esc(pr.id)}">
+      <div class="printer-top">
+        <div class="printer-photo-col">
+          <div class="printer-photo">${pr.image ? `<img data-img="${esc(pr.image)}" alt="">` : `<div class="printer-photo-empty">${icon}<span>Pilti pole</span></div>`}</div>
+          ${photoActions(pr.image)}
         </div>
-        <div class="row-actions">
-          <button class="small" data-act="edit-printer">Muuda</button>
-          <button class="small danger" data-act="del-printer">Kustuta</button>
+        <div class="printer-info">
+          <h2>${esc(pr.name)}</h2>
+          ${pr.model ? `<p class="printer-model">${esc(pr.model)}</p>` : ''}
+          <dl class="printer-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+          <div class="row-actions">
+            <button class="small" data-act="edit-printer">Muuda</button>
+            <button class="small danger" data-act="del-printer">Kustuta</button>
+          </div>
         </div>
       </div>
       ${units.join('')}
     </div>`;
-  }).join('');
+  }
 
   const fils = [...state.filaments].sort((a, b) => filLabel(a).localeCompare(filLabel(b)));
   $('fil-list').innerHTML = fils.map((f) => `

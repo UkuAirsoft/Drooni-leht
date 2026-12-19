@@ -1,0 +1,109 @@
+/* 3D printeri vaheleht */
+
+/* Printeri valik: rida pildiga nuppe, telefonis keritav küljele */
+#printer .printer-pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 270px);
+  gap: 12px;
+  overflow-x: auto;
+  padding: 3px; /* fookuse rõngas ei jää ära lõigatud */
+  margin: -3px -3px 15px;
+  scrollbar-width: thin;
+}
+#printer .printer-choice {
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 78px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 14px;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+#printer .printer-choice:hover { border-color: var(--brand); color: var(--text); }
+#printer .printer-choice.active { border-color: var(--brand); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+#printer .printer-choice.active:focus-visible { box-shadow: inset 0 0 0 1px var(--brand), var(--ring); }
+#printer .printer-choice.active strong { color: var(--accent); }
+.printer-choice-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.printer-choice-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.printer-choice-text strong { color: var(--head); font-weight: 700; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#printer .printer-new { border-style: dashed; border-color: var(--border-strong); background: transparent; }
+#printer .printer-new .printer-thumb { background: transparent; border-style: dashed; border-color: var(--border-strong); color: var(--accent); font-size: 1.6rem; font-weight: 400; }
+#printer .printer-new:hover .printer-thumb { border-color: var(--brand); }
+
+/* Väikesed pildid (valik ja AMS) */
+.printer-thumb, .ams-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--sub);
+  border: 1px solid var(--border);
+  color: var(--border-strong);
+}
+.ams-thumb { width: 64px; height: 64px; border-radius: 12px; }
+:is(.printer-thumb, .ams-thumb) img { width: 100%; height: 100%; object-fit: cover; }
+:is(.printer-thumb, .ams-thumb) .printer-icon { width: 60%; height: 60%; }
+.printer-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#printer img.img-missing { visibility: hidden; }
+
+/* Valitud printer: suur pilt vasakul, andmed paremal */
+#printer-form-card:not([open]) { display: none; }
+.printer-top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.printer-photo { aspect-ratio: 4 / 3; border-radius: 18px; overflow: hidden; background: var(--sub); }
+.printer-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.printer-photo-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: inherit;
+  color: var(--muted);
+}
+.printer-photo-empty .printer-icon { width: 72px; height: 72px; color: var(--border-strong); stroke-width: 1.5; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#printer .button.small { min-height: 30px; padding: 3px 12px; font-size: .85rem; }
+
+.printer-info h2 { font-size: 1.7rem; letter-spacing: -.015em; line-height: 1.15; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.printer-model { margin: 0 0 18px; color: var(--muted); font-size: 1rem; }
+.printer-facts { margin: 0 0 18px; }
+.printer-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.printer-facts dt { color: var(--muted); }
+.printer-facts dd { margin: 0; font-weight: 600; color: var(--head); text-align: right; overflow-wrap: anywhere; }
+.printer-detail .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* AMS-id valitud printeri all */
+.printer-detail .ams { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.ams-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; }
+.ams-title { flex: 1; min-width: 90px; display: flex; flex-direction: column; }
+.ams-title h3 { margin: 0; font-size: 1.05rem; }
+.ams-head .photo-actions { margin: 0 0 0 auto; }
+.printer-detail .ams-ext h3 { margin: 0 0 12px; font-size: 1.05rem; }
+
+/* Teise inimese lao vaatamine: pilte ja printereid lisada ei saa, valida saab */
+body.readonly :is(#printer .printer-new, #printer .photo-actions) { display: none !important; }
+
+@media (max-width: 640px) {
+  #printer .printer-pick { grid-auto-columns: minmax(190px, 220px); gap: 8px; margin-bottom: 9px; }
+  #printer .printer-choice { min-height: 70px; }
+  .printer-thumb { width: 48px; height: 48px; }
+  .printer-top { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .printer-photo { border-radius: 16px; }
+  .printer-info h2 { font-size: 1.4rem; }
+  .printer-model { margin-bottom: 10px; }
+  .ams-thumb { width: 56px; height: 56px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #printer .printer-choice { transition: none; }
+}

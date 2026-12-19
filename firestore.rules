@@ -13,6 +13,15 @@ service cloud.firestore {
       allow read: if allowed()
         && (request.auth.uid == userId || request.auth.token.email in resource.data.viewers);
       allow write: if allowed() && request.auth.uid == userId;
+
+      // Droonide, printerite ja AMS-ide pildid (pildid.js). Näeb see, kes näeb ladu.
+      match /pildid/{pildiId} {
+        allow read: if allowed() && (request.auth.uid == userId
+          || request.auth.token.email in get(/databases/$(database)/documents/ladu/$(userId)).data.viewers);
+        allow create, update: if allowed() && request.auth.uid == userId
+          && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+        allow delete: if allowed() && request.auth.uid == userId;
+      }
     }
 
     // Tellimuskirjad Gmailist (meil/Kood.gs kirjutab need). Omanik näeb ja saab peita.

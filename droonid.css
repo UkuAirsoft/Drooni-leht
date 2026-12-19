@@ -1,0 +1,130 @@
+/* Droonide vaheleht */
+
+/* Drooni valik: pildiga kaardid ühes reas, kitsal ekraanil keritav */
+.drone-picker {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 3px 3px 8px; /* valitud kaardi joon ja fookus ei lõigu ära */
+  margin: -3px -3px 10px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.drone-choice {
+  flex: none;
+  width: 168px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 1px;
+  padding: 6px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  scroll-snap-align: start;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.drone-choice:hover { border-color: var(--border-strong); color: var(--text); }
+.drone-choice[aria-pressed="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.drone-choice[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 1px var(--brand), var(--ring); }
+.drone-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 3 / 2;
+  margin-bottom: 7px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--sub);
+}
+.drone-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.drone-thumb .mark { width: 34px; height: 34px; }
+.drone-choice-name { padding: 0 4px; font-weight: 700; color: var(--head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drone-choice[aria-pressed="true"] .drone-choice-name { color: var(--accent); }
+.drone-choice-sub { padding: 0 4px; font-size: .8rem; color: var(--muted); }
+
+/* "+ Uus droon" */
+.drone-choice-new { border-style: dashed; border-color: var(--border-strong); background: transparent; }
+.drone-choice-new .drone-thumb { background: none; color: var(--muted); }
+.drone-choice-new:hover .drone-thumb { color: var(--accent); }
+.drone-plus { position: relative; width: 22px; height: 22px; }
+.drone-plus::before, .drone-plus::after { content: ""; position: absolute; background: currentColor; border-radius: 2px; }
+.drone-plus::before { left: 0; right: 0; top: 10px; height: 2px; }
+.drone-plus::after { top: 0; bottom: 0; left: 10px; width: 2px; }
+
+/* Valitud drooni vaade: suur pilt ja kõrval andmed */
+.drone-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.drone-photo {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--sub);
+}
+.drone-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.drone-photo img.img-missing { visibility: hidden; }
+label.drone-photo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--border-strong);
+  color: var(--muted);
+  font-size: .95rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.drone-photo-empty .mark { width: 64px; height: 64px; margin-bottom: 6px; }
+.drone-photo-add {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  margin-top: 6px;
+  padding: 6px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+}
+.drone-photo-empty:hover { border-color: var(--brand); }
+.drone-photo-empty:focus-visible { outline: none; border-color: var(--brand); box-shadow: var(--ring); }
+.drone-photo-empty:hover .drone-photo-add { border-color: var(--accent); color: var(--accent); }
+
+.drone-info { display: flex; flex-direction: column; margin: 0; }
+.drone-info h2 { margin: 0 0 4px; font-size: 1.6rem; letter-spacing: -.015em; line-height: 1.15; overflow-wrap: anywhere; }
+.drone-note { margin: 0 0 6px; color: var(--muted); overflow-wrap: anywhere; }
+.drone-facts { margin: 10px 0 20px; }
+.drone-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.drone-facts div:last-child { border-bottom: 0; }
+.drone-facts dt { color: var(--muted); }
+.drone-facts dd { margin: 0; font-weight: 600; color: var(--head); font-variant-numeric: tabular-nums; text-align: right; }
+.drone-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.drone-tools .button { min-height: 30px; padding: 3px 12px; font-size: .85rem; }
+.drone-tools [data-act="del-drone"] { margin-left: auto; }
+.drone-parts-title { margin-top: 0; }
+
+/* Telefon */
+@media (max-width: 760px) {
+  .drone-top { grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; }
+  .drone-photo { aspect-ratio: 4 / 3; border-radius: 16px; }
+  .drone-choice { width: 136px; }
+  .drone-info h2 { font-size: 1.35rem; }
+}
+
+/* Teise inimese lao vaatamine: droone saab valida, aga mitte lisada ega pilte muuta */
+body.readonly :is(.drone-choice-new, .drone-photo-btn, .drone-photo-add, .drone-photo input) { display: none !important; }
+body.readonly .drone-photo-empty { cursor: default; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drone-choice { transition: none; }
+}

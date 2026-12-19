@@ -4,29 +4,83 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kodu ladu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 9l14 14M23 9L9 23' stroke='%23545c66' stroke-width='3' stroke-linecap='round'/%3E%3Cg fill='none' stroke='%235d9cec' stroke-width='3'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Ccircle cx='25' cy='7' r='5'/%3E%3Ccircle cx='7' cy='25' r='5'/%3E%3Ccircle cx='25' cy='25' r='5'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="droonid.css">
+  <link rel="stylesheet" href="printer.css">
 </head>
 <body>
+  <div class="topbar">
+    <span id="sync-status" class="hint"></span>
+    <div class="sync">
+      <select id="ladu-select" hidden title="Vali, kelle ladu vaadata"></select>
+      <button id="auth-btn" class="small" hidden>Logi sisse</button>
+    </div>
+  </div>
   <header>
-    <h1>Kodu ladu</h1>
+    <h1>
+      <a href="#avaleht" class="home-link" title="Avalehele">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23"/><circle cx="7" cy="7" r="5"/><circle cx="25" cy="7" r="5"/><circle cx="7" cy="25" r="5"/><circle cx="25" cy="25" r="5"/></svg>
+        Kodu ladu
+      </a>
+    </h1>
     <nav>
-      <button class="tab active" data-tab="ladu">Ladu</button>
+      <button class="tab" data-tab="ladu">Ladu</button>
       <button class="tab" data-tab="tellitud">Tellitud <span id="order-count" class="badge"></span></button>
       <button class="tab" data-tab="droonid">Droonid</button>
       <button class="tab" data-tab="printer">3D printer</button>
       <button class="tab" data-tab="mundid">Mündid</button>
       <button class="tab" data-tab="ajalugu">Ajalugu</button>
     </nav>
-    <div class="sync">
-      <select id="ladu-select" hidden title="Vali, kelle ladu vaadata"></select>
-      <span id="sync-status" class="hint"></span>
-      <button id="auth-btn" class="small" hidden>Logi sisse</button>
-    </div>
   </header>
 
   <main>
+    <!-- AVALEHT -->
+    <section id="avaleht" class="panel active">
+      <a href="#droonid" class="hero">
+        <img src="img/droon.jpg" alt="" class="hero-img">
+        <div class="hero-text">
+          <p id="home-drones-sub" class="hero-sub">Ehitused ja paigaldatud osad</p>
+          <h2>Droonid</h2>
+          <span class="pill">Vaata droone</span>
+        </div>
+      </a>
+
+      <div class="tiles">
+        <a href="#ladu" class="tile tile-ladu">
+          <h2>Ladu <span id="home-parts-count">detailid</span></h2>
+          <div id="home-parts" class="tile-data"></div>
+          <span class="tile-go">Ava ladu</span>
+        </a>
+        <a href="#tellitud" class="tile tile-tellitud">
+          <h2>Tellitud <span id="home-orders-count">teel ja plaanis</span></h2>
+          <div id="home-orders" class="tile-data"></div>
+          <span class="tile-go">Vaata tellimusi</span>
+        </a>
+        <a href="#printer" class="tile tile-printer">
+          <h2>3D printer <span id="home-printer-count">filament ja AMS</span></h2>
+          <div id="home-printer" class="tile-data"></div>
+          <span class="tile-go">Ava printer</span>
+        </a>
+        <a href="#mundid" class="tile tile-mundid">
+          <h2>Mündid <span id="home-coins-count">euromündid</span></h2>
+          <div id="home-coins" class="tile-data"></div>
+          <span class="tile-go">Sirvi münte</span>
+        </a>
+      </div>
+
+      <a href="#ajalugu" class="recent">
+        <span class="recent-title">Viimati</span>
+        <span id="home-log" class="recent-list"></span>
+        <span class="tile-go">Kogu ajalugu</span>
+      </a>
+    </section>
+
     <!-- LADU -->
-    <section id="ladu" class="panel active">
+    <section id="ladu" class="panel">
       <form id="part-form" class="card">
         <h2 id="part-form-title">Lisa detail</h2>
         <input type="hidden" id="part-id">
@@ -255,13 +309,17 @@
 
     <!-- DROONID -->
     <section id="droonid" class="panel">
+      <div id="drone-picker" class="drone-picker" aria-label="Vali droon"></div>
       <form id="drone-form" class="card">
         <h2>Lisa droon</h2>
         <div class="grid">
           <label>Nimi <input id="drone-name" required placeholder="nt. 5&quot; freestyle"></label>
           <label>Märkus <input id="drone-note" placeholder="nt. raam, ehitamise eesmärk"></label>
         </div>
-        <div class="actions"><button type="submit" class="primary">Lisa droon</button></div>
+        <div class="actions">
+          <button type="submit" class="primary">Lisa droon</button>
+          <button type="button" id="drone-cancel">Tühista</button>
+        </div>
       </form>
       <div id="drone-list"></div>
       <p id="drone-empty" class="empty">Droone pole veel lisatud.</p>
@@ -269,6 +327,8 @@
 
     <!-- 3D PRINTER -->
     <section id="printer" class="panel">
+      <div class="printer-pick" id="printer-pick" role="group" aria-label="Vali printer"></div>
+
       <details class="card" id="printer-form-card">
         <summary><h2 id="printer-form-title">Lisa printer</h2></summary>
         <form id="printer-form">
@@ -431,6 +491,7 @@
     <span class="hint">Andmed salvestatakse selle brauseri mällu ja sisse logides ka pilve.</span>
   </footer>
 
+  <script src="pildid.js"></script>
   <script src="mundid.js"></script>
   <script src="app.js"></script>
   <script type="module" src="sync.js"></script>
