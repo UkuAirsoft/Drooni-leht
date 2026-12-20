@@ -7,11 +7,16 @@
   const QUALITY = 0.8;
   const PENDING_KEY = 'kodu-ladu-pildid-ootel'; // pildid, mis lisati sisse logimata ja pole veel pilves
 
+  const DB_NAME = 'kodu-ladu-pildid';
   let dbPromise = null;
   const openDb = () => dbPromise ||= new Promise((resolve, reject) => {
-    const req = indexedDB.open('kodu-ladu-pildid', 1);
+    const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore('pildid');
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // teine vahekaart kustutab andmebaasi (väljalogimine): sulge, et see ei jääks ootama
+      req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
   async function store(mode, fn) {
@@ -122,5 +127,18 @@
     hydrate();
   }
 
-  window.images = { add, url, remove, hydrate, cloudReady };
+  // Väljalogimisel (sync.js): kustuta selle seadme pildid. Pilves jäävad alles.
+  async function clearLocal() {
+    cache.clear();
+    try { localStorage.removeItem(PENDING_KEY); } catch { /* pole hullu */ }
+    const open = dbPromise;
+    dbPromise = null;
+    if (open) (await open.catch(() => null))?.close(); // lahtine ühendus takistaks kustutamist
+    await new Promise((resolve) => {
+      const req = indexedDB.deleteDatabase(DB_NAME);
+      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    });
+  }
+
+  window.images = { add, url, remove, hydrate, cloudReady, clearLocal };
 })();

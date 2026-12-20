@@ -10,10 +10,42 @@ const PRINTER_CATEGORY = '3D printer';
 const PTYPES = { filament: 'Filament', ams: 'AMS', 'ams-ht': 'AMS HT', spool: 'Korduvkasutatav spool',
   nozzle: 'Düüs / hotend', plate: 'Printimisplaat', other: 'Muu printeri asi' };
 
-let state = load();
+// Teise lehe sisse (iframe) ei lasta: keegi võiks nuppe nähtamatult klõpsama meelitada
+if (window.top !== window.self) {
+  document.documentElement.hidden = true;
+  throw new Error('Kodu ladu ei tööta teise lehe sees');
+}
+
+/* Andmed võivad tulla ka imporditud failist või teise inimese laost. Vigased väärtused parandatakse,
+   et need ei saaks lehele koodi süstida (esc() on teine kaitse). Kirjeid ei kustutata. */
+const IMG_ID = /^img_[a-z0-9]{4,30}$/;
+const num = (v, d = 0) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+const unitOk = (u) => (u === 'm' || u === 'tk' ? u : undefined);
+const imgOk = (id) => (IMG_ID.test(id || '') ? id : undefined);
+const records = (a) => (Array.isArray(a) ? a.filter((x) => x && typeof x === 'object') : []);
+const withId = (x) => ({ ...x, id: String(x.id ?? '') });
 
 function normalize(data) {
-  return { parts: [], drones: [], orders: [], recipes: {}, printers: [], filaments: [], coins: {}, log: [], ...data };
+  const s = { parts: [], drones: [], orders: [], recipes: {}, printers: [], filaments: [], coins: {}, log: [], ...data };
+  s.parts = records(s.parts).map((p) => ({ ...withId(p), qty: num(p.qty), unit: unitOk(p.unit) }));
+  s.drones = records(s.drones).map((d) => ({
+    ...withId(d),
+    image: imgOk(d.image),
+    parts: Object.fromEntries(Object.entries(d.parts || {}).map(([k, q]) => [k, num(q)])),
+  }));
+  s.orders = records(s.orders).map((o) => ({ ...withId(o), qty: num(o.qty, 1), unit: unitOk(o.unit) }));
+  s.filaments = records(s.filaments).map((f) => ({ ...withId(f), count: num(f.count), weight: num(f.weight) }));
+  s.printers = records(s.printers).map((pr) => ({
+    ...withId(pr),
+    ams: Math.min(4, Math.max(0, Math.round(num(pr.ams)))),
+    image: imgOk(pr.image),
+    amsImages: Object.fromEntries(Object.entries(pr.amsImages || {}).map(([k, id]) => [k, imgOk(id)]).filter(([, id]) => id)),
+    slots: Object.fromEntries(Object.entries(pr.slots || {}).filter(([, sl]) => sl && typeof sl === 'object')
+      .map(([k, sl]) => [k, { ...sl, weight: num(sl.weight) }])),
+  }));
+  s.log = records(s.log).map((l) => ({ ...l, qty: num(l.qty), unit: unitOk(l.unit) }));
+  for (const k of ['recipes', 'coins']) if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {};
+  return s;
 }
 
 function load() {
@@ -23,6 +55,8 @@ function load() {
   } catch (e) { /* tühi või vigane */ }
   return normalize({});
 }
+
+let state = load();
 
 let readOnly = false; // teise inimese lao vaatamine
 let mailbox = { list: [], hide: null }; // tellimuskirjad Gmailist, mis on veel lisamata
@@ -71,10 +105,10 @@ const sectionOf = (p) => SECTIONS.find((s) => s.match.test((p.category || '').tr
 const isSeparate = (p) => !!sectionOf(p);
 
 /* Ühikud: tükid või meetrid. Meetrite puhul võib kogus olla murdarv. */
-const unitOf = (p) => p.unit || 'tk';
+const unitOf = (p) => (p.unit === 'm' ? 'm' : 'tk');
 const roundQty = (n) => Math.round(n * 1000) / 1000;
 const qtyFmt = new Intl.NumberFormat('et-EE', { maximumFractionDigits: 3 });
-const fmtQty = (n, unit = 'tk') => `${qtyFmt.format(n)} ${unit}`;
+const fmtQty = (n, unit = 'tk') => `${qtyFmt.format(n)} ${unit === 'm' ? 'm' : 'tk'}`;
 
 function readQty(prefix) {
   const n = Math.max(0, parseFloat($(prefix + '-qty').value) || 0);
@@ -452,7 +486,9 @@ $('drone-list').addEventListener('click', (e) => {
 /* Tellimuskirjad: uus tellimus → saadetud → kohale jõudnud. Sama tellimuse nr kirjad on üks rida. */
 const MAIL_STATUS = { new: 'Uus tellimus', shipped: '🚚 Saadetud', delivered: '📦 Kohale jõudnud' };
 const MAIL_RANK = { new: 0, shipped: 1, delivered: 2 };
-const ordersByNo = (no) => (no ? state.orders.filter((o) => o.orderNo === no || (o.note || '').includes(no)) : []);
+// Märkuses peab number olema eraldi sõnana, et võltskiri juhusliku numbrijupiga tellimuse olekut ei muudaks
+const ordersByNo = (no) => (no ? state.orders.filter((o) => o.orderNo === no
+  || (o.note || '').split(/[\s,.;:#()]+/).includes(no)) : []);
 
 function parseItems(json) {
   try {
@@ -563,7 +599,7 @@ function renderMailForm() {
   if (!g) return;
   $('order-mail-items').innerHTML = g.items.map((it, i) => `
     <button type="button" class="small${g.used.has(i) ? ' used' : ''}${g.current === i ? ' current' : ''}" data-i="${i}">
-      ${g.used.has(i) ? '✓ ' : ''}${esc(it.name)}${it.qty > 1 ? ` · ${it.qty} tk` : ''}${it.price != null ? ' · ' + money(it.price) : ''}
+      ${g.used.has(i) ? '✓ ' : ''}${esc(it.name)}${it.qty > 1 ? ` · ${esc(it.qty)} tk` : ''}${it.price != null ? ' · ' + money(it.price) : ''}
     </button>`).join('');
   $('order-mail-hint').textContent = !g.items.length
     ? 'Kirjast ei leitud tootenimesid. Vaata kirja sisu ja kirjuta nimi ise.'
@@ -1580,7 +1616,7 @@ function renderParts() {
       </td>`;
 
   $('part-list').innerHTML = parts.map((p) => `
-    <tr data-id="${p.id}" class="${p.warn !== false && p.qty <= LOW_STOCK ? 'low' : ''}">
+    <tr data-id="${esc(p.id)}" class="${p.warn !== false && p.qty <= LOW_STOCK ? 'low' : ''}">
       <td>${esc(p.name)}</td>
       <td>${esc(p.category)}</td>
       <td class="num">${fmtQty(p.qty, unitOf(p))}</td>
@@ -1595,7 +1631,7 @@ function renderParts() {
   for (const sec of SECTIONS) {
     const items = rows.filter((p) => sectionOf(p) === sec);
     $(sec.key + '-list').innerHTML = items.map((p) => `
-    <tr data-id="${p.id}">
+    <tr data-id="${esc(p.id)}">
       <td>${esc(p.name)}</td>
       <td class="num">${fmtQty(p.qty, unitOf(p))}</td>
       <td class="num">${priceLabel(p)}</td>
@@ -1619,15 +1655,15 @@ function droneTotals(d) {
 
 function renderDrones() {
   const available = state.parts.filter((p) => p.qty > 0 && !isSeparate(p)).sort((a, b) => a.name.localeCompare(b.name));
-  const options = available.map((p) => `<option value="${p.id}">${esc(p.name)} (laos ${fmtQty(p.qty, unitOf(p))})</option>`).join('');
+  const options = available.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (laos ${fmtQty(p.qty, unitOf(p))})</option>`).join('');
   const adding = !state.drones.length || (addingDrone && !readOnly);
   const shown = adding ? null : currentDrone();
 
   // Valik: iga droon pildi ja nimega, lõpus "+ Uus droon"
   $('drone-picker').hidden = !state.drones.length;
   $('drone-picker').innerHTML = state.drones.map((d) => `
-    <button type="button" class="drone-choice" data-pick="${d.id}" aria-pressed="${d === shown}">
-      <span class="drone-thumb">${d.image ? `<img data-img="${d.image}" alt="">` : DRONE_MARK}</span>
+    <button type="button" class="drone-choice" data-pick="${esc(d.id)}" aria-pressed="${d === shown}">
+      <span class="drone-thumb">${d.image ? `<img data-img="${esc(d.image)}" alt="">` : DRONE_MARK}</span>
       <span class="drone-choice-name">${esc(d.name)}</span>
       <span class="drone-choice-sub">${droneTotals(d).total} detaili</span>
     </button>`).join('') + `
@@ -1645,9 +1681,9 @@ function renderDrones() {
     const created = d.created ? new Intl.DateTimeFormat('et-EE', { dateStyle: 'medium' }).format(new Date(d.created)) : '';
     const photoInput = '<input type="file" accept="image/*" data-photo hidden>';
     return `
-    <div class="drone-view" data-drone="${d.id}">
+    <div class="drone-view" data-drone="${esc(d.id)}">
       <div class="drone-top">
-        ${d.image ? `<div class="drone-photo"><img data-img="${d.image}" alt=""></div>` : `
+        ${d.image ? `<div class="drone-photo"><img data-img="${esc(d.image)}" alt=""></div>` : `
         <label class="drone-photo drone-photo-empty" tabindex="0" data-photo-btn>
           ${DRONE_MARK}
           <span>Pilti pole veel</span>
@@ -1683,13 +1719,13 @@ function renderDrones() {
             <td class="num">${fmtQty(qty, unitOf(p))}</td>
             <td class="num">${p.price == null ? '' : money(p.price * qty)}</td>
             <td class="row-actions">
-              <button class="small" data-act="return" data-part="${pid}">Tagasi lattu</button>
-              <button class="small danger" data-act="scrap" data-part="${pid}">Katki</button>
+              <button class="small" data-act="return" data-part="${esc(pid)}">Tagasi lattu</button>
+              <button class="small danger" data-act="scrap" data-part="${esc(pid)}">Katki</button>
             </td>
           </tr>`).join('')}
         </tbody>
       </table>` : '<p class="muted">Sellel droonil pole veel detaile.</p>'}
-      <form class="install-form" data-drone="${d.id}">
+      <form class="install-form" data-drone="${esc(d.id)}">
         <select name="part" required ${available.length ? '' : 'disabled'}>
           ${available.length ? options : '<option>Laos pole midagi</option>'}
         </select>
@@ -1709,9 +1745,9 @@ function renderBuild() {
     <div class="build-row" data-i="${i}">
       <select name="part">
         <option value="">— vali osa —</option>
-        ${options.map((o) => `<option value="${o.id}" ${o.id === r.partId ? 'selected' : ''}>${esc(o.name)} (laos ${fmtQty(o.qty, unitOf(o))})</option>`).join('')}
+        ${options.map((o) => `<option value="${esc(o.id)}" ${o.id === r.partId ? 'selected' : ''}>${esc(o.name)} (laos ${fmtQty(o.qty, unitOf(o))})</option>`).join('')}
       </select>
-      <input name="qty" type="number" min="0" step="any" value="${r.qty}" title="Kogus ühe toote kohta">
+      <input name="qty" type="number" min="0" step="any" value="${esc(r.qty)}" title="Kogus ühe toote kohta">
       <span class="muted">${p ? unitOf(p) : ''}</span>
       <button type="button" class="small danger" data-act="remove" title="Eemalda">✕</button>
     </div>`;
@@ -1740,7 +1776,7 @@ function renderBuildSummary() {
 function renderPrinters() {
   const stock = state.filaments.filter((f) => f.count > 0)
     .sort((a, b) => filLabel(a).localeCompare(filLabel(b)));
-  const stockOptions = stock.map((f) => `<option value="${f.id}">${esc(filLabel(f))} · ${f.weight} g (${f.count} rulli)</option>`).join('');
+  const stockOptions = stock.map((f) => `<option value="${esc(f.id)}">${esc(filLabel(f))} · ${esc(f.weight)} g (${esc(f.count)} rulli)</option>`).join('');
 
   const slotHtml = (pr, key) => {
     const s = pr.slots[key];
@@ -1759,7 +1795,7 @@ function renderPrinters() {
         <div class="slot-label">${slotName(key)}</div>
         <div class="slot-fil"><span class="swatch" style="background:${safeHex(s.hex)}"></span><strong>${esc(s.material)}</strong></div>
         <div class="muted">${esc([s.color, s.brand].filter(Boolean).join(' · '))}</div>
-        <label class="slot-g"><input class="slot-weight" type="number" min="0" step="1" value="${s.weight}" title="Alles grammides"> g alles</label>
+        <label class="slot-g"><input class="slot-weight" type="number" min="0" step="1" value="${esc(s.weight)}" title="Alles grammides"> g alles</label>
         <div class="slot-actions">
           <button type="button" class="small" data-act="unload">Lattu</button>
           <button type="button" class="small danger" data-act="empty">Otsas</button>
@@ -1841,12 +1877,12 @@ function renderPrinters() {
 
   const fils = [...state.filaments].sort((a, b) => filLabel(a).localeCompare(filLabel(b)));
   $('fil-list').innerHTML = fils.map((f) => `
-    <tr data-id="${f.id}" class="${f.count < 1 ? 'low' : ''}">
+    <tr data-id="${esc(f.id)}" class="${f.count < 1 ? 'low' : ''}">
       <td><span class="swatch" style="background:${safeHex(f.hex)}" title="${esc(f.color)}"></span> ${esc(f.color)}</td>
       <td>${esc(f.material)}</td>
       <td>${esc(f.brand)}</td>
-      <td class="num">${f.count}</td>
-      <td class="num">${f.weight} g</td>
+      <td class="num">${esc(f.count)}</td>
+      <td class="num">${esc(f.weight)} g</td>
       <td class="num">${money(f.price)}</td>
       <td class="muted">${esc(f.note)}</td>
       <td>${linkHtml(f.link)}</td>
@@ -1869,11 +1905,11 @@ function renderPrinters() {
 function renderOrders() {
   const fmt = new Intl.DateTimeFormat('et-EE', { dateStyle: 'short' });
   const row = (o, mainButton) => `
-    <tr data-id="${o.id}">
+    <tr data-id="${esc(o.id)}">
       <td class="muted">${fmt.format(new Date(o.date))}</td>
       <td>${o.fil ? `<span class="swatch" style="background:${safeHex(o.fil.hex)}"></span> ` : ''}${esc(o.name)}${o.kind === 'printer' ? ` <span class="muted">· ${o.fil ? 'filament' : '3D printer'}</span>` : ''}</td>
       <td>${esc(o.supplier)}</td>
-      <td class="num">${o.fil ? `${o.qty} rulli` : fmtQty(o.qty, unitOf(o))}</td>
+      <td class="num">${o.fil ? `${esc(o.qty)} rulli` : fmtQty(o.qty, unitOf(o))}</td>
       <td class="num">${o.price == null ? '' : money(o.price * o.qty)}${o.price != null && unitOf(o) === 'm' ? `<div class="muted">${priceLabel(o)}</div>` : ''}</td>
       <td class="muted">${o.track ? `<span class="track track-${o.track.status}">${MAIL_STATUS[o.track.status]} ${fmt.format(new Date(o.track.date))}</span> ` : ''}${esc(o.note)}</td>
       <td>${linkHtml(o.link)}</td>
@@ -1970,7 +2006,7 @@ function coinTile(c) {
       <div class="coin-sub">${esc(coinSub(c))}</div>
       ${c.f ? `<div class="coin-feature">${esc(c.f)}</div>` : ''}
       <div class="coin-foot">${own
-        ? `<span class="coin-badge">✓ Olemas${own.qty > 1 ? ` · ${own.qty} tk` : ''}</span>`
+        ? `<span class="coin-badge">✓ Olemas${own.qty > 1 ? ` · ${esc(own.qty)} tk` : ''}</span>`
         : '<span class="coin-badge missing">Puudu</span><button type="button" class="small" data-act="add" title="Lisa kogusse">+ Lisa</button>'}</div>
     </div>`;
 }

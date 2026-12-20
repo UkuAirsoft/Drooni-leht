@@ -2,6 +2,8 @@
 <html lang="et">
 <head>
   <meta charset="utf-8">
+  <!-- Mis aadressidelt tohib leht skripte, pilte jms laadida. Kui midagi jääb blokeerituks, vaata konsoolist "Refused to…" -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/10.12.2/ https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.ecb.europa.eu; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com https://script.google.com https://script.googleusercontent.com; frame-src https://drooni-leht.firebaseapp.com https://accounts.google.com https://apis.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kodu ladu</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M9 9l14 14M23 9L9 23' stroke='%23545c66' stroke-width='3' stroke-linecap='round'/%3E%3Cg fill='none' stroke='%235d9cec' stroke-width='3'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Ccircle cx='25' cy='7' r='5'/%3E%3Ccircle cx='7' cy='25' r='5'/%3E%3Ccircle cx='25' cy='25' r='5'/%3E%3C/g%3E%3C/svg%3E">
@@ -12,7 +14,18 @@
   <link rel="stylesheet" href="droonid.css">
   <link rel="stylesheet" href="printer.css">
 </head>
-<body>
+<body class="locked">
+  <!-- Sisselogimine: kuni pole sisse logitud, on näha ainult see (vt sync.js) -->
+  <div id="login" class="login">
+    <div class="login-card">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 9l14 14M23 9L9 23"/><circle cx="7" cy="7" r="5"/><circle cx="25" cy="7" r="5"/><circle cx="7" cy="25" r="5"/><circle cx="25" cy="25" r="5"/></svg>
+      <h1>Kodu ladu</h1>
+      <p id="login-status" class="login-status" role="status">Laadin…</p>
+      <button id="login-btn" class="primary" hidden>Logi sisse Google'iga</button>
+      <button id="login-out" hidden>Logi välja</button>
+    </div>
+  </div>
+
   <div class="topbar">
     <span id="sync-status" class="hint"></span>
     <div class="sync">

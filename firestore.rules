@@ -1,25 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Kes üldse tohib pilve oma ladu hoida
+    // Kes üldse tohib pilve oma ladu hoida (sama nimekiri on ka mundid/tuvasta/Kood.gs failis)
+    function allowedEmails() {
+      return ['ukuprits@gmail.com', 'abcmetall@gmail.com'];
+    }
     function allowed() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['ukuprits@gmail.com', 'abcmetall@gmail.com'];
+        && request.auth.token.email in allowedEmails();
     }
 
     match /ladu/{userId} {
       // Oma ladu: lugeda ja muuta. Teise ladu: ainult lugeda, kui omanik on sind lubanud (viewers).
       allow read: if allowed()
         && (request.auth.uid == userId || request.auth.token.email in resource.data.viewers);
-      allow write: if allowed() && request.auth.uid == userId;
+      allow delete: if allowed() && request.auth.uid == userId;
+      // Ainult need väljad, mida sync.js kirjutab. Jagada saab ainult lubatud aadressidega.
+      allow create, update: if allowed() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['data', 'ownerName', 'viewers', 'updated'])
+        && request.resource.data.data is string
+        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() < 100
+        && request.resource.data.viewers is list && request.resource.data.viewers.size() <= 5
+        && request.resource.data.viewers.hasOnly(allowedEmails())
+        && request.resource.data.updated is timestamp;
 
       // Droonide, printerite ja AMS-ide pildid (pildid.js). Näeb see, kes näeb ladu.
       match /pildid/{pildiId} {
         allow read: if allowed() && (request.auth.uid == userId
           || request.auth.token.email in get(/databases/$(database)/documents/ladu/$(userId)).data.viewers);
         allow create, update: if allowed() && request.auth.uid == userId
-          && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is string && request.resource.data.data.size() < 1000000
+          && request.resource.data.data.matches('data:image/jpeg;base64,.*');
         allow delete: if allowed() && request.auth.uid == userId;
       }
     }
