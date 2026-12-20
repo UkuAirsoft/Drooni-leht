@@ -10,6 +10,8 @@
    API võti jääb ainult siia; lehel seda pole. Tuvastada saavad ainult LUBATUD kontod. */
 
 const FIREBASE_VÕTI = 'AIzaSyAna0rZIMlMuzF5R_uNi4eiHsohrghb3gI'; // sama mis firebase-config.js, pole salajane
+// Võti on Google Cloudis piiratud lehe aadressiga, seega saadab skript päringuga lehe aadressi kaasa
+const LEHT = 'https://ukuairsoft.github.io/Drooni-leht/';
 const LUBATUD = ['ukuprits@gmail.com', 'abcmetall@gmail.com'];
 const MUDEL = 'claude-opus-5-5';
 
@@ -64,9 +66,12 @@ function kasutaja(idToken) {
   if (!idToken) throw new Error('Logi lehel sisse.');
   const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_VÕTI, {
     method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken }), muteHttpExceptions: true,
+    headers: { Referer: LEHT },
   });
+  if (r.getResponseCode() === 403) throw new Error('Firebase\'i võti keeldus (kontrolli võtme piiranguid Google Cloudis).');
   const u = (JSON.parse(r.getContentText()).users || [])[0];
-  if (r.getResponseCode() !== 200 || !u || !u.emailVerified) throw new Error('Sisselogimine on aegunud, logi uuesti sisse.');
+  // välja lülitatud kontot (Firebase console → Authentication) ei lubata
+  if (r.getResponseCode() !== 200 || !u || !u.emailVerified || u.disabled) throw new Error('Sisselogimine on aegunud, logi uuesti sisse.');
   return u.email.toLowerCase();
 }
 
